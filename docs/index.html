@@ -26,7 +26,7 @@ root.classList.add('js');
 [hidden]{display:none!important}
 body{background:var(--paper);color:var(--ink);margin:0;font:16px/1.55 var(--font);overflow-wrap:anywhere;min-height:100vh;display:flex;flex-direction:column;-webkit-font-smoothing:antialiased}
 a,button{color:var(--link);cursor:pointer;text-decoration:none;text-underline-offset:3px;text-decoration-thickness:1px}
-a:hover,button:hover{text-decoration:underline}
+@media(hover:hover){a:hover,button:hover{text-decoration:underline}}
 button{padding:0;border:0;background:transparent;font:inherit}
 :focus-visible{outline:2px solid var(--link);outline-offset:4px}
 [tabindex="-1"]:focus{outline:0}
@@ -43,7 +43,8 @@ header .wrap{min-height:68px;gap:28px;position:relative}
 nav{gap:clamp(20px,2.2vw,31px)}
 nav a,.brand,.tools button{color:var(--ink)}
 nav a{padding-block:9px;line-height:1.3}
-nav a[aria-current],nav a:hover{color:var(--link);text-decoration:underline;text-underline-offset:6px}
+nav a[aria-current]{color:var(--link);text-decoration:underline;text-underline-offset:6px}
+@media(hover:hover){nav a:hover{color:var(--link);text-decoration:underline;text-underline-offset:6px}}
 .brand{font-size:20px;letter-spacing:-.025em;font-weight:600;margin-right:auto;white-space:nowrap}
 html[data-current=home] .brand{display:none}
 html[data-current=home] nav{margin-left:auto}
@@ -137,11 +138,14 @@ textarea{width:100%;font:16px/1.5 var(--font);padding:10px}
 }
 @media(max-width:750px){
  .wrap{width:89%}
- header .wrap{min-height:56px;justify-content:space-between}
- .tools{margin-left:auto}
+ header .wrap{min-height:56px;justify-content:space-between;flex-wrap:wrap;row-gap:0}
+ .tools{margin-left:auto;min-height:56px;gap:4px}
+ .tools button{width:44px;height:44px;touch-action:manipulation}
+ .tools svg{pointer-events:none}
  .js .tools #menu{display:grid}
  .js nav{display:none}
- .js nav.open{display:grid;grid-template-columns:1fr 1fr;gap:7px 22px;position:absolute;top:100%;background:var(--paper);z-index:2;width:100%;border-block:1px solid var(--line);padding:15px 0 22px;box-shadow:0 25px 22px -26px #0003}
+ nav,.js nav.open{display:grid;grid-template-columns:1fr 1fr;gap:2px 22px;order:1;flex:0 0 100%;border-top:1px solid var(--line);padding:8px 0 12px}
+ nav a{display:flex;align-items:center;min-height:46px;touch-action:manipulation}
  .home{display:block;margin:0}
  .profile{display:flex;align-items:center;gap:6%;margin-bottom:29px}
  .profile img{width:min(34%,160px)}
@@ -384,14 +388,15 @@ theme.onclick=()=>{
   themeLabel();
   try {localStorage.setItem('ke-theme',root.dataset.dark==='on'?'dark':'light')} catch {}
 };
-function openMenu(open){
+function openMenu(open,keyboard=false){
   menu.setAttribute('aria-expanded',open);
   nav.classList.toggle('open',open);
-  if(open) (one('[aria-current]',nav)||one('a',nav)).focus();
+  if(open && keyboard) (one('[aria-current]',nav)||one('a',nav)).focus();
 }
-menu.onclick=()=>openMenu(!nav.classList.contains('open'));
-document.addEventListener('focusin',e=>{
-  if(nav.classList.contains('open') && e.target!==menu && !nav.contains(e.target)) openMenu(false);
+menu.onclick=e=>openMenu(!nav.classList.contains('open'),e.detail===0);
+// A touch may change focus before its click reaches the link.
+document.addEventListener('keyup',e=>{
+  if(e.key==='Tab' && nav.classList.contains('open') && !nav.contains(e.target)) openMenu(false);
 });
 document.addEventListener('keydown',e=>{
   if(e.key==='Escape' && nav.classList.contains('open')) {openMenu(false);menu.focus()}
@@ -496,7 +501,14 @@ document.addEventListener('click',e=>{
   }
   if(a.hash===location.hash){e.preventDefault();history.replaceState(null,'');route();return}
   const page=one('[data-page]:not([hidden])');
-  history.replaceState({hash:location.hash,y:window.scrollY,link:all('a',page).indexOf(a)},'');
+  try {
+    history.replaceState({hash:location.hash,y:window.scrollY,link:all('a',page).indexOf(a)},'');
+    // Switch sections during the click. Keep native links as a fallback.
+    if(!nav.contains(a)) return;
+    history.pushState(null,'',a.hash);
+  } catch { return }
+  e.preventDefault();
+  route();
 });
 route(true);
 let timer;
