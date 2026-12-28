@@ -468,6 +468,7 @@ function route(initial=false){
     else a.removeAttribute('aria-current');
   }
   document.title=key==='home'?'Ke Zhu · Statistics':one('h1',page).textContent+' · Ke Zhu';
+  document.dispatchEvent(new Event('site:section'));
   const form=one('.filters',page);
   if(form){
     setFields(form,new URLSearchParams(id?'':query));
@@ -525,6 +526,80 @@ all('button.cite').forEach(b=>b.onclick=async()=>{
     one('#citation').select();
   }
 });
+
+// Only public page names and curated link labels enter the analytics payload.
+;(() => {
+  if (location.origin !== 'https://ke-zhu.github.io' ||
+      navigator.doNotTrack === '1' || navigator.globalPrivacyControl) return;
+  const website = '69f61088-8d2e-46db-866d-d827bc75df1f';
+  const script = document.createElement('script');
+  script.async = true;
+  script.src = 'https://cloud.umami.is/script.js';
+  script.referrerPolicy = 'no-referrer';
+  Object.assign(script.dataset, {
+    websiteId: website, autoTrack: 'false', domains: location.hostname,
+    doNotTrack: 'true', excludeSearch: 'true', excludeHash: 'true'
+  });
+  let pending = [];
+  function send(payload) {
+    try {
+      if (window.umami?.track) {
+        Promise.resolve(window.umami.track(payload)).catch(() => {});
+      } else if (pending && pending.length < 24) {
+        pending.push(payload);
+      }
+    } catch {} // A blocked tracker must never interfere with navigation.
+  }
+  script.onload = () => {
+    const queue = pending;
+    pending = null;
+    for (const item of queue) send(item);
+  };
+  script.onerror = () => { pending = null };
+
+  let source = '';
+  try {
+    const from = new URL(document.referrer);
+    if (/^https?:$/.test(from.protocol) && from.hostname !== location.hostname)
+      source = from.origin + '/';
+  } catch {}
+  let current;
+  function section() {
+    const key = document.documentElement.dataset.current;
+    // Use the site's public section aliases. Never send search or filter fragments.
+    const url = key === 'home' ? '/' : '/' + key + '/';
+    if (current?.url === url) return;
+    current = { website, hostname: location.hostname, url, title: document.title,
+      language: navigator.language, screen: screen.width + 'x' + screen.height,
+      referrer: current ? '' : source };
+    send(current);
+  }
+  section();
+  document.addEventListener('site:section', section);
+  function resource(e) {
+    if (e.type === 'auxclick' && e.button !== 1) return;
+    const a = e.target.closest('a[href]');
+    if (!a || a.getAttribute('href').startsWith('#')) return;
+    const row = a.closest('article');
+    const label = a.textContent.trim();
+    let name, item;
+    if (row?.id.startsWith('paper-') || row?.id.startsWith('talk-')) {
+      const paper = row.id.startsWith('paper-');
+      item = row.id.slice(paper ? 6 : 5);
+      const action = a.closest('h3') ? (a.hostname === 'arxiv.org' ? 'arXiv' : 'Title') : label;
+      name = (paper ? 'Paper: ' : 'Talk: ') + action;
+    } else if (row?.id.startsWith('software-')) {
+      name = 'Software: ' + (a.hostname === 'github.com' ? 'GitHub' : 'Supplement');
+      item = a.hostname === 'github.com' ? a.pathname.slice(1) : row.querySelector('h3').textContent;
+    } else if (a.protocol === 'mailto:' || a.closest('.contact')) {
+      name = 'Contact: ' + (a.protocol === 'mailto:' ? 'Email' : label);
+    } else return;
+    send({ ...current, referrer: '', name, ...(item ? {data: {item}} : {}) });
+  }
+  document.addEventListener('click', resource);
+  document.addEventListener('auxclick', resource);
+  document.head.appendChild(script);
+})();
 </script>
 </body>
 </html>
